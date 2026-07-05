@@ -1,6 +1,5 @@
 import os
 from pathlib import Path
-
 import streamlit as st
 from dotenv import load_dotenv
 
@@ -38,10 +37,15 @@ splitter = RecursiveCharacterTextSplitter(
 @st.cache_resource(show_spinner="Building index...")
 def build_vectorstore(folder):
     docs = PyPDFDirectoryLoader(folder).load()
-    return FAISS.from_documents(
-        splitter.split_documents(docs),
-        embeddings,
-    )
+    chunks = splitter.split_documents(docs)
+
+    if not chunks:
+        return FAISS.from_texts(
+            texts=["Temporary placeholder document"],
+            embedding=embeddings,
+        )
+
+    return FAISS.from_documents(chunks, embeddings)
 
 st.title("📄 PDF RAG POC")
 
@@ -80,11 +84,11 @@ query = st.text_input("Ask a question about your PDFs")
 
 if query:
     docs = store.similarity_search(query, k=4)
-
+    if not docs:
+        st.warning("No documents found in the knowledge base. Please upload a PDF first.")
+        st.stop()
     context = "\n\n".join(d.page_content for d in docs)
-
     answer = llm.invoke(
         f"Answer using only this context:\n\n{context}\n\nQuestion: {query}"
     )
-
     st.write(answer.content)
